@@ -45,7 +45,7 @@ CAP = {
 }
 TIMER = {"IMG_4410": "00:13", "IMG_4414": "02:31", "IMG_4415": "03:00", "IMG_4420": "05:49", "IMG_4422": "08:00",
          "IMG_4423": "10:13", "IMG_4426": "11:41", "IMG_4429": "13:00", "IMG_4433": "18:00", "IMG_4441": "20:00",
-         "IMG_4446": "23:00", "IMG_4448": "25:00"}
+         "IMG_4446": "23:00", "IMG_4448": "24:32"}
 
 
 def seg(clip, s, e, src=ORIG, **kw):
@@ -61,8 +61,9 @@ def finalize(plan):
             sfx.append({"seg": [si, 0], "off": -0.35, "file": SFX + "whoosh.ogg", "vol": 0.55})
         for gi, g in enumerate(sc["segs"]):
             c = g.pop("_clip")
-            if c in TIMER and plan.get("timers", True):
-                ov.append({"seg": [si, gi], "off": 0.0, "d": g["e"] - g["s"], "text": TIMER[c], "style": "timer"})
+            tm = g.pop("timer", TIMER.get(c))
+            if tm and plan.get("timers", True):
+                ov.append({"seg": [si, gi], "off": 0.0, "d": g["e"] - g["s"], "text": tm, "style": "timer"})
     plan.pop("timers", None)
     return plan
 
@@ -76,8 +77,9 @@ reel = {"out": "/home/claude/fc/out/FoodChallenge_Reel_59s.mp4", "format": "vert
   {"tr": "slide", "segs": [seg("IMG_4429", 8.5, 11.0, O, label="ROUND 2 • टिक्की"), seg("IMG_4429", 37.7, 40.2, O),
                            seg("IMG_4429", 44.4, 48.0, O, zoom="punch"), seg("IMG_4433", 10.8, 15.2, O)]},
   {"tr": "zoom", "segs": [seg("IMG_4440", 2.7, 6.5, O, label="ROUND 3 • Momos"), seg("IMG_4446", 3.2, 6.4, O, zoom="push"),
-                          seg("IMG_4449", 6.1, 8.8, O, zoom="punch")]},
-  {"tr": "white", "segs": [seg("IMG_4453", 0, 4.5, O, zoom="push"), seg("IMG_4454", 2.5, 6.0, O), seg("IMG_4454", 8.7, 11.0, O, zoom="punch")]},
+                          seg("IMG_4449", 6.1, 8.8, O, zoom="punch"),
+                          seg("IMG_4451", 37.0, 39.4, O, zoom="punch")]},
+  {"tr": "white", "segs": [seg("IMG_4453", 0, 4.5, O, zoom="push"), seg("IMG_4454", 2.5, 6.0, O)]},
  ],
  "overlays": [
   {"seg": [0, 0], "off": 0.0, "d": 3.2, "text": "₹500 का खाना • 30 मिनट\\Nक्या कर पाएगी?", "style": "hook"},
@@ -85,9 +87,11 @@ reel = {"out": "/home/claude/fc/out/FoodChallenge_Reel_59s.mp4", "format": "vert
   {"seg": [1, 0], "off": 1.6, "d": 1.0, "text": "START!", "style": "big"},
   {"seg": [1, 3], "off": 0.3, "d": 1.6, "text": "DISH 1 DONE!", "style": "big"},
   {"seg": [2, 3], "off": 2.9, "d": 1.5, "text": "DISH 2 DONE!", "style": "big"},
-  {"seg": [4, 0], "off": 0.2, "d": 2.2, "text": "CHALLENGE\\NCOMPLETE!", "style": "big"},
+  {"seg": [4, 0], "off": 0.75, "d": 2.0, "text": "CHALLENGE\\NCOMPLETE!", "style": "big"},
+  {"seg": [3, 3], "off": 1.6, "d": 0.9, "text": "28:00!", "style": "big"},
  ],
  "sfx": [
+  {"seg": [3, 3], "off": 1.6, "file": SFX + "ding.ogg", "vol": 0.7},
   {"seg": [0, 0], "off": 0.0, "file": SFX + "boom.ogg", "vol": 0.7},
   {"seg": [0, 1], "off": 0.6, "file": SFX + "cc0-wow-voice.wav", "vol": 0.5},
   {"seg": [1, 0], "off": 1.5, "file": SFX + "tick.ogg", "vol": 0.8},
@@ -98,10 +102,10 @@ reel = {"out": "/home/claude/fc/out/FoodChallenge_Reel_59s.mp4", "format": "vert
   {"seg": [4, 0], "off": 0.15, "file": SFX + "cc0-tada.wav", "vol": 0.6},
  ],
  "music": [
-  {"from": [0, 0], "to": [1, 0], "file": MUS + "m134.mp3", "vol": 0.165, "start": 8},
-  {"from": [1, 0], "to": [3, 1], "file": MUS + "m2.mp3", "vol": 0.121, "start": 0},
-  {"from": [3, 1], "to": [4, 0], "file": MUS + "m134.mp3", "vol": 0.176, "start": 40},
-  {"from": [4, 0], "to": None, "file": MUS + "m158.mp3", "vol": 0.143, "start": 0},
+  {"from": [0, 0], "to": [1, 0], "file": MUS + "m134.mp3", "vol": 0.124, "start": 8},
+  {"from": [1, 0], "to": [3, 1], "file": MUS + "m2.mp3", "vol": 0.091, "start": 0},
+  {"from": [3, 1], "to": [4, 0], "file": MUS + "m134.mp3", "vol": 0.132, "start": 40},
+  {"from": [4, 0], "to": None, "file": MUS + "m158.mp3", "vol": 0.107, "start": 0},
  ]}
 
 # ------------------------------------------------------------------ VLOG (~7 min, 16:9 blur, proxies)
@@ -121,8 +125,12 @@ V.append({"tr": "zoom", "segs": [seg("IMG_4427", 0, 3.0), seg("IMG_4428", 0, 3.0
 V.append({"tr": "slide", "segs": [seg("IMG_4434", 0, 3.0), seg("IMG_4435", 6.2, 16.8), seg("IMG_4437", 1.4, 6.6), seg("IMG_4438", 0, 3.5),
                                   seg("IMG_4440", 0, 15.3), seg("IMG_4441", 1.1, 8.3), seg("IMG_4442", 0, 3.0), seg("IMG_4443", 0.3, 11.3),
                                   seg("IMG_4445", 0.3, 8.4), seg("IMG_4445", 14.3, 21.2), seg("IMG_4446", 2.9, 10.2)]})  # 6 round 3 + bill
-V.append({"tr": "zoom", "segs": [seg("IMG_4447", 2.0, 19.2), seg("IMG_4447", 24.9, 33.7), seg("IMG_4448", 31.0, 44.9),
-                                 seg("IMG_4449", 0, 18.2), seg("IMG_4450", 0, 8.9), seg("IMG_4451", 83.0, 89.6)]})  # 7 final minutes
+V.append({"tr": "zoom", "segs": [seg("IMG_4447", 2.0, 19.2), seg("IMG_4447", 24.9, 33.7), seg("IMG_4448", 13.0, 16.5),
+                                 seg("IMG_4448", 31.0, 44.9), seg("IMG_4449", 0, 18.2), seg("IMG_4450", 0, 8.9),
+                                 seg("IMG_4451", 0, 12.0, timer="27:30", label="आख़िरी 2 MOMOS"),
+                                 seg("IMG_4451", 17.5, 30.0, timer="27:45", label="आख़िरी MOMO"),
+                                 seg("IMG_4451", 36.3, 40.0, timer=None, zoom="punch"),
+                                 seg("IMG_4451", 46.0, 58.0, timer=None), seg("IMG_4451", 83.0, 89.6, timer=None)]})  # 7 final minutes
 V.append({"tr": "white", "segs": [seg("IMG_4452", 0, 3.5), seg("IMG_4453", 0, 6.5, zoom="push"), seg("IMG_4454", 0, 17.4)]})  # 8 result + outro
 
 vlog = {"out": "/home/claude/fc/out/FoodChallenge_Vlog_9x16.mp4", "format": "vertical", "fill": "crop", "scenes": V,
@@ -137,6 +145,7 @@ vlog = {"out": "/home/claude/fc/out/FoodChallenge_Vlog_9x16.mp4", "format": "ver
   {"seg": [6, 1], "off": 0.2, "d": 3.0, "text": "ROUND 3 • Momos", "style": "label"},
   {"seg": [6, 9], "off": 0.2, "d": 3.0, "text": "BILL ₹500+", "style": "label"},
   {"seg": [7, 0], "off": 0.2, "d": 3.0, "text": "आख़िरी 7 मिनट...", "style": "label"},
+  {"seg": [7, 8], "off": 2.6, "d": 2.6, "text": "28:00\\NLAST MOMO!", "style": "big"},
   {"seg": [8, 1], "off": 0.2, "d": 2.4, "text": "CHALLENGE\\NCOMPLETE!", "style": "big"},
  ],
  "sfx": [
@@ -148,16 +157,20 @@ vlog = {"out": "/home/claude/fc/out/FoodChallenge_Vlog_9x16.mp4", "format": "ver
   {"seg": [5, 5], "off": 13.7, "file": SFX + "ding.ogg", "vol": 0.7},
   {"seg": [6, 9], "off": 0.2, "file": SFX + "cc0-huh-voice.wav", "vol": 0.4},
   {"seg": [6, 10], "off": 0.0, "file": SFX + "riser.ogg", "vol": 0.55},
-  {"seg": [7, 3], "off": 6.1, "file": SFX + "cc0-oh-no-voice.wav", "vol": 0.4},
+  {"seg": [7, 4], "off": 6.1, "file": SFX + "cc0-oh-no-voice.wav", "vol": 0.4},
+  {"seg": [7, 6], "off": 0.0, "file": SFX + "tick.ogg", "vol": 0.7},
+  {"seg": [7, 7], "off": 8.5, "file": SFX + "riser.ogg", "vol": 0.5},
+  {"seg": [7, 8], "off": 2.55, "file": SFX + "boom.ogg", "vol": 0.6},
+  {"seg": [7, 8], "off": 2.7, "file": SFX + "ding.ogg", "vol": 0.7},
   {"seg": [8, 1], "off": 0.15, "file": SFX + "cc0-tada.wav", "vol": 0.6},
   {"seg": [8, 2], "off": 8.8, "file": SFX + "cc0-group-ooh.wav", "vol": 0.35},
  ],
  "music": [
-  {"from": [0, 0], "to": [3, 0], "file": MUS + "m134.mp3", "vol": 0.132, "start": 0},
-  {"from": [3, 0], "to": [6, 0], "file": MUS + "m2.mp3", "vol": 0.099, "start": 0},
-  {"from": [6, 0], "to": [7, 0], "file": MUS + "m82.mp3", "vol": 0.094, "start": 0},
-  {"from": [7, 0], "to": [8, 0], "file": MUS + "m134.mp3", "vol": 0.143, "start": 30},
-  {"from": [8, 0], "to": None, "file": MUS + "m158.mp3", "vol": 0.121, "start": 0},
+  {"from": [0, 0], "to": [3, 0], "file": MUS + "m134.mp3", "vol": 0.099, "start": 0},
+  {"from": [3, 0], "to": [6, 0], "file": MUS + "m2.mp3", "vol": 0.074, "start": 0},
+  {"from": [6, 0], "to": [7, 0], "file": MUS + "m82.mp3", "vol": 0.071, "start": 0},
+  {"from": [7, 0], "to": [8, 0], "file": MUS + "m134.mp3", "vol": 0.107, "start": 30},
+  {"from": [8, 0], "to": None, "file": MUS + "m158.mp3", "vol": 0.091, "start": 0},
  ]}
 
 for p, n in ((reel, "reel"), (vlog, "vlog")):

@@ -140,6 +140,8 @@ def main(plan_path):
     preset = "ultrafast" if P.get("fast") else "veryfast"
     enc = ["-c:v", "libx264", "-preset", preset, "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(fps),
            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
+    ienc = ["-c:v", "libx264", "-preset", preset, "-crf", "18", "-pix_fmt", "yuv420p", "-r", str(fps),
+            "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"]   # intermediates: exact-length PCM audio
     tmp = os.environ.get("CMP_TMP") or tempfile.mkdtemp(prefix="cmp_")   # CMP_TMP=<dir> resumes a killed render
     os.makedirs(tmp, exist_ok=True)
     sizes, zi = {}, 0
@@ -155,12 +157,13 @@ def main(plan_path):
             z = g.get("zoom", "auto")
             if z == "auto":
                 z = ZOOMS[zi % len(ZOOMS)]; zi += 1
-            vf = fit(*sizes[src], W, H, fill) + zoomf(z, d, W, H) + (f",setpts=PTS/{sp}" if sp != 1 else "") + f",fps={fps},setsar=1,format=yuv420p"
-            af = f"volume={g.get('vol',1.0)}" + (f",atempo={sp}" if sp != 1 else "") + ",aresample=48000"
-            f = os.path.join(tmp, f"s{si:02d}_{gi:03d}.mp4")
-            if not (os.path.exists(f) and os.path.exists(os.path.join(tmp, f"scene{si:02d}.mp4"))):
-              run(["ffmpeg", "-y", "-v", "error", "-ss", f"{g['s']:.3f}", "-t", f"{g['e']-g['s']:.3f}", "-i", src,
-                 "-filter_complex", f"[0:v]{vf}[v];[0:a]{af}[a]", "-map", "[v]", "-map", "[a]", "-t", f"{d:.3f}"] + enc + [f])
+            nf = max(1, round(d * fps)); dv = nf / fps      # frame-locked length: audio == video exactly
+            vf = fit(*sizes[src], W, H, fill) + zoomf(z, d, W, H) + (f",setpts=PTS/{sp}" if sp != 1 else "") + f",fps={fps},tpad=stop_mode=clone:stop_duration=0.2,setsar=1,format=yuv420p"
+            af = f"volume={g.get('vol',1.0)}" + (f",atempo={sp}" if sp != 1 else "") + f",aresample=48000,apad,atrim=end={dv:.6f},asetpts=PTS-STARTPTS"
+            f = os.path.join(tmp, f"s{si:02d}_{gi:03d}.mkv")
+            if not (os.path.exists(f) and os.path.exists(os.path.join(tmp, f"scene{si:02d}.mkv"))):
+              run(["ffmpeg", "-y", "-v", "error", "-ss", f"{g['s']:.3f}", "-t", f"{g['e']-g['s']+0.3:.3f}", "-i", src,
+                 "-filter_complex", f"[0:v]{vf}[v];[0:a]{af}[a]", "-map", "[v]", "-map", "[a]", "-frames:v", str(nf)] + ienc + [f])
             starts[(si, gi)] = t_scene + t_local
             for (a, b, txt) in g.get("subs", []):
                 a2 = max(a, g["s"]); b2 = min(b, g["e"])
@@ -168,15 +171,15 @@ def main(plan_path):
                     subs_out.append((starts[(si, gi)] + (a2 - g["s"]) / sp, starts[(si, gi)] + (b2 - g["s"]) / sp, txt))
             if g.get("label"):
                 P.setdefault("overlays", []).append({"seg": [si, gi], "off": 0.1, "d": min(d - 0.2, 3.0), "text": g["label"], "style": "label"})
-            t_local += dur(f); parts.append(f)
+            t_local += dv; parts.append(f)
         lst = os.path.join(tmp, f"sc{si:02d}.txt"); open(lst, "w").write("".join(f"file '{p}'\n" for p in parts))
-        sf = os.path.join(tmp, f"scene{si:02d}.mp4")
+        sf = os.path.join(tmp, f"scene{si:02d}.mkv")
         run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", sf])
-        scene_files.append(sf); scene_durs.append(dur(sf)); t_out = t_scene + scene_durs[-1]
+        scene_files.append(sf); scene_durs.append(t_local); t_out = t_scene + scene_durs[-1]
         print(f"scene {si}: {scene_durs[-1]:.1f}s  (total {t_out:.1f}s)", flush=True)
 
     # join scenes with xfade
-    joined = os.path.join(tmp, "joined.mp4")
+    joined = os.path.join(tmp, "joined.mkv")
     if len(scene_files) == 1:
         shutil.copy(scene_files[0], joined)
     else:
@@ -189,8 +192,8 @@ def main(plan_path):
             fc.append(f"{lv}[{i}:v]xfade=transition={tr}:duration={TR}:offset={acc:.3f}[v{i}]")
             fc.append(f"{la}[{i}:a]acrossfade=d={TR}[a{i}]")
             lv, la = f"[v{i}]", f"[a{i}]"
-        run(["ffmpeg", "-y", "-v", "error"] + ins + ["-filter_complex", ";".join(fc), "-map", lv, "-map", la] + enc + [joined])
-    total = dur(joined)
+        run(["ffmpeg", "-y", "-v", "error"] + ins + ["-filter_complex", ";".join(fc), "-map", lv, "-map", la] + ienc + [joined])
+    total = sum(scene_durs) - TR * (len(scene_durs) - 1)
 
     # captions + overlays
     ev = sub_events(subs_out)
@@ -202,9 +205,9 @@ def main(plan_path):
     # voice: remove crowd/room noise (RNNoise + FFT denoise + soft gate), then even out levels
     rnn = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "rnnoise-lq.rnnn")
     if P.get("clean_voice", True) and os.path.exists(rnn):
-        vchain = (f"highpass=f=90,lowpass=f=8000,arnndn=m={rnn}:mix=0.9,afftdn=nr=10:nf=-35:tn=1,"
-                  "agate=threshold=0.015:ratio=2.5:attack=5:release=300:range=0.25,"
-                  "acompressor=threshold=0.08:ratio=3:attack=10:release=250:makeup=2")
+        vchain = (f"highpass=f=80,arnndn=m={rnn}:mix=0.65,afftdn=nr=6:nf=-40:tn=1,"
+                  "equalizer=f=220:t=q:w=1.2:g=-2,equalizer=f=3200:t=q:w=1.0:g=3.5,"
+                  "acompressor=threshold=0.1:ratio=2.5:attack=8:release=200:makeup=2,lowpass=f=14000")
     else:
         vchain = "dynaudnorm=f=200:g=11"
     ins = ["-i", joined]; fa = [f"[0:a]{vchain},asplit=2[voice][vkey]"]; mix = ["[voice]"]
@@ -234,9 +237,12 @@ def main(plan_path):
         mix.append(f"[x{k}]"); k += 1
     fa.append(f"{''.join(mix)}amix=inputs={len(mix)}:normalize=0:duration=first,loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
     out = pth(P["out"])
+    fenc = list(enc)
+    if P.get("vbitrate"):   # e.g. "4500k" to keep long videos under upload limits
+        i = fenc.index("-crf"); fenc[i:i + 2] = ["-b:v", P["vbitrate"], "-maxrate", "6000k", "-bufsize", "9000k"]
     run(["ffmpeg", "-y", "-v", "error"] + ins + ["-filter_complex",
          f"[0:v]ass={ass}:fontsdir={os.path.expanduser('~/.fonts')}[vout];" + ";".join(fa),
-         "-map", "[vout]", "-map", "[aout]", "-t", f"{total:.3f}"] + enc + ["-movflags", "+faststart", out])
+         "-map", "[vout]", "-map", "[aout]", "-t", f"{total:.3f}"] + fenc + ["-movflags", "+faststart", out])
     json.dump({f"{a}-{b}": round(v, 2) for (a, b), v in starts.items()}, open(out + ".timeline.json", "w"))
     shutil.rmtree(tmp, ignore_errors=True)
     print(f"OK {out} {dur(out):.1f}s {W}x{H}")
