@@ -19,7 +19,7 @@ plan.json
   "overlays": [{"seg": [scene, seg], "off": 0.0, "d": 2.5, "text": "…", "style": "hook|timer|big|label"}],
   "sfx":      [{"seg": [scene, seg], "off": 0.0, "file": "boom.ogg", "vol": 0.8}],
   "music":    [{"from": [scene, seg], "to": [scene, seg] | null, "file": "m.mp3", "vol": 0.22, "start": 0}],
-  "duck": true
+  "duck": true, "clean_voice": true                # RNNoise crowd/room-noise removal on the voice track
 }
 Times in overlays/sfx/music are anchored to a segment's start on the output timeline (+ off seconds).
 """
@@ -140,7 +140,8 @@ def main(plan_path):
     preset = "ultrafast" if P.get("fast") else "veryfast"
     enc = ["-c:v", "libx264", "-preset", preset, "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(fps),
            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
-    tmp = tempfile.mkdtemp(prefix="cmp_")
+    tmp = os.environ.get("CMP_TMP") or tempfile.mkdtemp(prefix="cmp_")   # CMP_TMP=<dir> resumes a killed render
+    os.makedirs(tmp, exist_ok=True)
     sizes, zi = {}, 0
     starts = {}            # (scene, seg) -> output start time
     subs_out = []
@@ -157,7 +158,8 @@ def main(plan_path):
             vf = fit(*sizes[src], W, H, fill) + zoomf(z, d, W, H) + (f",setpts=PTS/{sp}" if sp != 1 else "") + f",fps={fps},setsar=1,format=yuv420p"
             af = f"volume={g.get('vol',1.0)}" + (f",atempo={sp}" if sp != 1 else "") + ",aresample=48000"
             f = os.path.join(tmp, f"s{si:02d}_{gi:03d}.mp4")
-            run(["ffmpeg", "-y", "-v", "error", "-ss", f"{g['s']:.3f}", "-t", f"{g['e']-g['s']:.3f}", "-i", src,
+            if not (os.path.exists(f) and os.path.exists(os.path.join(tmp, f"scene{si:02d}.mp4"))):
+              run(["ffmpeg", "-y", "-v", "error", "-ss", f"{g['s']:.3f}", "-t", f"{g['e']-g['s']:.3f}", "-i", src,
                  "-filter_complex", f"[0:v]{vf}[v];[0:a]{af}[a]", "-map", "[v]", "-map", "[a]", "-t", f"{d:.3f}"] + enc + [f])
             starts[(si, gi)] = t_scene + t_local
             for (a, b, txt) in g.get("subs", []):
@@ -197,7 +199,15 @@ def main(plan_path):
     ass = os.path.join(tmp, "o.ass"); open(ass, "w", encoding="utf-8").write(ass_header(W, H) + "\n".join(ev) + "\n")
 
     # audio mix: voice + ducked music + sfx
-    ins = ["-i", joined]; fa = ["[0:a]dynaudnorm=f=200:g=11,volume=1.0,asplit=2[voice][vkey]"]; mix = ["[voice]"]
+    # voice: remove crowd/room noise (RNNoise + FFT denoise + soft gate), then even out levels
+    rnn = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "rnnoise-lq.rnnn")
+    if P.get("clean_voice", True) and os.path.exists(rnn):
+        vchain = (f"highpass=f=90,lowpass=f=8000,arnndn=m={rnn}:mix=0.9,afftdn=nr=10:nf=-35:tn=1,"
+                  "agate=threshold=0.015:ratio=2.5:attack=5:release=300:range=0.25,"
+                  "acompressor=threshold=0.08:ratio=3:attack=10:release=250:makeup=2")
+    else:
+        vchain = "dynaudnorm=f=200:g=11"
+    ins = ["-i", joined]; fa = [f"[0:a]{vchain},asplit=2[voice][vkey]"]; mix = ["[voice]"]
     k = 1; mus = []
     for m in P.get("music", []):
         t0 = starts[tuple(m["from"])] + m.get("off", 0)
@@ -211,7 +221,7 @@ def main(plan_path):
     if mus:
         fa.append(f"{''.join(mus)}amix=inputs={len(mus)}:normalize=0[mus]")
         if P.get("duck", True):
-            fa.append("[mus][vkey]sidechaincompress=threshold=0.035:ratio=8:attack=20:release=400:makeup=1[musd]")
+            fa.append("[mus][vkey]sidechaincompress=threshold=0.02:ratio=12:attack=15:release=500:makeup=1[musd]")
         else:
             fa.append("[mus]anull[musd]"); fa.append("[vkey]anullsink")
         mix.append("[musd]")
