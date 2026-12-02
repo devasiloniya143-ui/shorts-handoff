@@ -290,3 +290,74 @@ export function waveLab(E) {
   };
   return { scene, set };
 }
+
+// ═════════════════════════ TRAFFIC KIT (Maps traffic, aerial city, 99-phone cart) ═════════════════════════
+const TG = new THREE.Color('#2EC866'), TO = new THREE.Color('#FFA928'), TR = new THREE.Color('#E5283B');
+const trafficCol = (k, out = new THREE.Color()) => (k < 0.5 ? out.copy(TG).lerp(TO, k * 2) : out.copy(TO).lerp(TR, (k - 0.5) * 2));
+/** the Maps app with live traffic painted on the phone. o = { red 0..1 (jam at centre), dots:[[x,y]], pulse } */
+export function drawTraffic(g, w, h, o = {}) {
+  drawMap(g, w, h, {});
+  const segs = 14, y = h * 0.42, red = o.red ?? 0;
+  g.lineCap = 'butt'; g.lineWidth = 20;
+  for (let i = 0; i < segs; i++) { const x0 = (i / segs) * w, x1 = ((i + 1) / segs) * w + 1, u = (i + 0.5) / segs, k = red * Math.max(0, 1 - Math.abs(u - 0.5) / 0.5); g.strokeStyle = '#' + trafficCol(k).getHexString(); g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); }
+  const vs = 8; for (let i = 0; i < vs; i++) { g.strokeStyle = '#' + trafficCol(red * 0.25 * (i > 3 ? 1 : 0)).getHexString(); g.lineWidth = 16; g.beginPath(); g.moveTo(w * 0.2, (i / vs) * h * 0.42 + 70 * (i === 0)); g.lineTo(w * 0.2, ((i + 1) / vs) * h * 0.42); g.stroke(); }
+  if (o.dots) for (const [dx, dy] of o.dots) { g.fillStyle = '#2F7BFF'; g.beginPath(); g.arc(dx * w, dy * h, 11, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); }
+  g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); g.roundRect(w * 0.08, h * 0.88, w * 0.84, 70, 20); g.fill();
+  g.fillStyle = red > 0.5 ? '#D62839' : '#1F9A4B'; g.font = '800 34px Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(red > 0.5 ? 'Heavy traffic' : 'Clear road', w / 2, h * 0.88 + 36);
+}
+
+/** a handcart carrying up to 99 phones lying flat (x = long axis, handle toward -x). show(k 0..1) reveals phones. */
+export function makeCart() {
+  const g = new THREE.Group(), wood = std('#C9772D', 0.7), dark = std('#3A3F4A', 0.6);
+  const bed = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.1, 1.25), wood)); bed.position.y = 0.62; g.add(bed);
+  for (const [sx, sz, lx, lz] of [[0, 0.62, 1.45, 0.06], [0, -0.62, 1.45, 0.06], [0.72, 0, 0.06, 1.25], [-0.72, 0, 0.06, 1.25]]) { const w = shadowed(new THREE.Mesh(new THREE.BoxGeometry(lx, 0.14, lz), wood)); w.position.set(sx, 0.74, sz); g.add(w); }
+  for (const s of [-1, 1]) { const wh = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 24), dark)); wh.rotation.x = Math.PI / 2; wh.position.set(0.1, 0.3, s * 0.68); g.add(wh);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 12), std('#B8BCC8', 0.3, { metalness: 0.7 })); hub.rotation.x = Math.PI / 2; hub.position.copy(wh.position); g.add(hub);
+    const bar = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.05), dark)); bar.position.set(-1.0, 0.8, s * 0.5); bar.rotation.z = 0.12; g.add(bar); }
+  const cross = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.05), dark)); cross.position.set(-1.3, 0.84, 0); g.add(cross);
+  const N = 99, bodies = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.012, 0.075), new THREE.MeshStandardMaterial({ color: '#232A3A', roughness: 0.35, metalness: 0.4 }), N);
+  const scr = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.145, 0.063), new THREE.MeshBasicMaterial({ color: '#FFFFFF', toneMapped: false }), N);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+  for (let i = 0; i < N; i++) { const cx = i % 9, cz = Math.floor(i / 9), x = -0.55 + cz * 0.11, z = -0.52 + cx * 0.13, yaw = ((i * 37) % 11 - 5) * 0.012;
+    e.set(0, yaw, 0); q.setFromEuler(e); m.compose(new THREE.Vector3(x, 0.686, z), q, new THREE.Vector3(1, 1, 1)); bodies.setMatrixAt(i, m);
+    e.set(-Math.PI / 2, 0, yaw); q.setFromEuler(e); m.compose(new THREE.Vector3(x, 0.6935, z), q, new THREE.Vector3(1, 1, 1)); scr.setMatrixAt(i, m);
+    scr.setColorAt(i, c.set(['#5BB0FF', '#7CC4FF', '#9ED7FF', '#4F9BFF'][i % 4]).multiplyScalar(1.5)); }
+  bodies.castShadow = true; bodies.frustumCulled = scr.frustumCulled = false; g.add(bodies, scr); bodies.count = scr.count = 0;
+  return { group: g, show(k) { bodies.count = scr.count = Math.round(N * Math.max(0, Math.min(1, k))); } };
+}
+
+/** aerial city: main road along x (z = 0) with a traffic colour overlay, blue phone dots, signal rings, a scaled handcart.
+ *  set({ t, speed, cluster, center, count, rings, redAmt, redC, redW, cartX, cartShow }) */
+export function trafficCity(E) {
+  const scene = new THREE.Scene(); scene.environment = E.envMap; scene.environmentIntensity = 0.45; scene.background = new THREE.Color('#BFD9F0'); scene.fog = new THREE.Fog('#BFD9F0', 30, 70);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), std('#E4DCCB', 0.95)); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const roadMat = std('#4B515E', 0.9), strip = (x, z, w, d) => { const r = new THREE.Mesh(new THREE.PlaneGeometry(w, d), roadMat); r.rotation.x = -Math.PI / 2; r.position.set(x, 0.01, z); r.receiveShadow = true; scene.add(r); };
+  strip(0, 0, 70, 2.0); for (const z of [-8, 8]) strip(0, z, 70, 1.5); for (const x of [-12, -4, 4, 12]) strip(x, 0, 1.5, 70);
+  const dash = new THREE.Mesh(new THREE.PlaneGeometry(70, 0.07), new THREE.MeshBasicMaterial({ color: '#F1E6B8' })); dash.rotation.x = -Math.PI / 2; dash.position.set(0, 0.02, 0); scene.add(dash);
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const pastel = ['#D9B99B', '#B8C4D6', '#E3C6A8', '#A9B7A0', '#D8A89B', '#C9B7D4', '#EBD9A8'];
+  for (const cx of [-16, -8, 0, 8, 16, -24, 24]) for (const cz of [-12, -4, 4, 12, -20, 20]) for (let k = 0; k < 4; k++) {
+    const w = 1.2 + rnd() * 1.1, d = 1.2 + rnd() * 1.1, h = 0.8 + rnd() * rnd() * 4.5, ox = (k % 2 ? 1 : -1) * 1.9, oz = (k < 2 ? 1 : -1) * 1.9;
+    const b = shadowed(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), std(pastel[Math.floor(rnd() * pastel.length)], 0.8))); b.position.set(cx + ox, h / 2, cz + oz); scene.add(b); }
+  lightRig(scene, { key: '#FFE6C4', keyI: 3.6, keyPos: [10, 16, 8], target: [0, 0, 0], rimCol: '#CFE0FF', rimI: 1.0, hemiI: 0.9, shadowBox: 20 });
+  // traffic overlay on the main road
+  const NS = 28, segs = [];
+  for (let i = 0; i < NS; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.1), new THREE.MeshBasicMaterial({ color: '#2EC866', transparent: true, opacity: 0.9, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.position.set(-14 + i + 0.5, 0.05, 0); scene.add(m); segs.push(m); }
+  // phone dots
+  const ND = 72, dots = [], rings = [], dotMat = new THREE.MeshBasicMaterial({ color: glow('#3D8BFF', 2.4), toneMapped: false });
+  for (let i = 0; i < ND; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), dotMat); m.position.y = 0.25; scene.add(m);
+    const side = i >= 36, a = rnd() * 28, v = 0.5 + rnd() * 0.9, lane = (i % 2 ? 1 : -1) * 0.38, road = [-12, -4, 4, 12][i % 4];
+    dots.push({ m, side, a, v, lane, road, row: i % 12, col: Math.floor(i / 12) % 3 });
+    if (i < 24) { const r = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 28), new THREE.MeshBasicMaterial({ color: '#4FA8FF', transparent: true, toneMapped: false, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.y = 0.07; scene.add(r); rings.push(r); } }
+  const cart = makeCart(); cart.group.scale.setScalar(2.0); scene.add(cart.group); cart.group.visible = false;
+  const col = new THREE.Color();
+  const set = ({ t = 0, speed = 1, cluster = 0, center = 0, count = ND, rings: rv = 0, redAmt = 0, redC = 0, redW = 5, cartX = -30, cartShow = 0, flow = 1 } = {}) => {
+    segs.forEach((s) => { const k = redAmt * Math.max(0, 1 - Math.abs(s.position.x - redC) / redW); s.material.color.copy(trafficCol(k, col)); });
+    dots.forEach((d, i) => { d.m.visible = i < count;
+      if (!d.side) { const fx = ((d.a + t * speed * d.v * 2.2) % 28) - 14, cxp = center + (d.row - 5.5) * 0.3 + (d.col - 1) * 0.1, cz = d.lane + (d.col - 1) * 0.35; d.m.position.set(fx + (cxp - fx) * cluster, 0.25, d.lane + (cz - d.lane) * cluster); }
+      else { const fz = ((d.a + t * speed * d.v * 2.2) % 28) - 14; d.m.position.set(d.road + d.lane, 0.25, fz); } });
+    rings.forEach((r, i) => { const d = dots[i], ph = ((t * 0.9 + i * 0.37) % 1); r.visible = rv > 0 && d.m.visible; r.position.x = d.m.position.x; r.position.z = d.m.position.z; r.scale.setScalar(0.5 + ph * 3.2); r.material.opacity = rv * (1 - ph) * 0.8; });
+    cart.group.visible = cartShow > 0; cart.group.position.set(cartX, 0, 0); cart.show(cartShow);
+  };
+  return { scene, set, cart };
+}
