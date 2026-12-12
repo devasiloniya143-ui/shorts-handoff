@@ -361,3 +361,58 @@ export function trafficCity(E) {
   };
   return { scene, set, cart };
 }
+
+// ═════════════════════════ ACCELEROMETER LAB ═════════════════════════
+/** a circuit board with chips (one glows) + a cutaway MEMS accelerometer: proof mass on springs between two fixed plates.
+ *  set({ tilt (rad), fall 0..1, lid 0..1, board:bool, chip:bool, t, fallT, grav:bool, glow }) → { disp, gapL, gapR } */
+export function accelLab(E) {
+  const scene = new THREE.Scene(); scene.environment = E.envMap; scene.environmentIntensity = 0.35; scene.background = new THREE.Color('#0A1024');
+  const sun = new THREE.DirectionalLight('#FFFFFF', 2.4); sun.position.set(3, 5, 8); sun.castShadow = true; scene.add(sun); scene.add(new THREE.HemisphereLight('#7FA0E0', '#101428', 1.0));
+  // board
+  const board = new THREE.Group(); scene.add(board);
+  const pcb = shadowed(new THREE.Mesh(new THREE.BoxGeometry(7, 4.4, 0.18), std('#1E7A55', 0.5))); board.add(pcb);
+  const traceM = new THREE.MeshBasicMaterial({ color: '#C9A44B' });
+  for (let i = 0; i < 14; i++) { const tr = new THREE.Mesh(new THREE.BoxGeometry(i % 2 ? 2.4 : 1.4, 0.03, 0.02), traceM); tr.position.set(-2.4 + (i % 5) * 1.2, -1.9 + i * 0.28, 0.1); board.add(tr); }
+  const chips = [[-2.2, 1.2, 1.6, 1.0, '#2B2F3A'], [2.1, 1.3, 1.9, 1.2, '#2B2F3A'], [-2.3, -1.2, 1.2, 1.4, '#3A3F4C'], [2.3, -1.2, 1.5, 0.9, '#2B2F3A']];
+  for (const [x, y, w, h, c] of chips) { const m = shadowed(new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.22), std(c, 0.45, { metalness: 0.2 }))); m.position.set(x, y, 0.2); board.add(m); }
+  const hot = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.24), new THREE.MeshStandardMaterial({ color: '#FFD43B', emissive: '#FFB020', emissiveIntensity: 1.6, roughness: 0.4 }))); hot.position.set(0, 0, 0.22); board.add(hot);
+  // cutaway chip group (rotates with tilt)
+  const root = new THREE.Group(); scene.add(root); const G = new THREE.Group(); root.add(G);
+  const cav = shadowed(new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.2, 0.3), std('#1B2236', 0.7))); cav.position.z = -0.35; G.add(cav);
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(5.9, 3.5, 0.2), std('#2C3550', 0.5, { metalness: 0.3 })); rim.position.z = -0.45; G.add(rim);
+  const lidM = new THREE.MeshPhysicalMaterial({ color: '#8FA0C8', roughness: 0.2, metalness: 0.4, transparent: true, opacity: 1, clearcoat: 1 });
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(5.9, 3.5, 0.16), lidM); lid.position.z = 0.55; G.add(lid);
+  const mk = (w, h, d, c, x, y, z = 0) => { const m = shadowed(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), std(c, 0.4, { metalness: 0.3 }))); m.position.set(x, y, z); G.add(m); return m; };
+  mk(0.35, 2.2, 0.4, '#6C768F', -2.45, 0); mk(0.35, 2.2, 0.4, '#6C768F', 2.45, 0);
+  const plM = [0, 1].map((i) => new THREE.MeshBasicMaterial({ color: i ? '#FF6FB5' : '#4FD1E8' }));
+  const plL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.0, 0.4), plM[0]); plL.position.set(-1.0, 0, 0); G.add(plL);
+  const plR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.0, 0.4), plM[1]); plR.position.set(1.0, 0, 0); G.add(plR);
+  const massM = new THREE.MeshStandardMaterial({ color: '#FFD43B', roughness: 0.35, metalness: 0.5, emissive: '#FFB020', emissiveIntensity: 0.25 });
+  const mass = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.7, 0.5), massM)); G.add(mass);
+  const helix = (turns, r) => { const pts = []; for (let i = 0; i <= 120; i++) { const u = i / 120; pts.push(new THREE.Vector3(u, Math.sin(u * turns * Math.PI * 2) * r, Math.cos(u * turns * Math.PI * 2) * r * 0.5)); } return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, 0.035, 6, false); };
+  const hg = helix(7, 0.16), springM = std('#DDE3F0', 0.25, { metalness: 0.7 }), springs = [];
+  for (const side of [-1, 1]) for (const y of [-0.5, 0.5]) { const s = shadowed(new THREE.Mesh(hg, springM)); s.userData = { side, y }; G.add(s); springs.push(s); }
+  // gap-field lines between plates and mass
+  const fld = []; for (const side of [-1, 1]) for (let i = 0; i < 7; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(1, 0.025, 0.025), new THREE.MeshBasicMaterial({ color: side < 0 ? '#4FD1E8' : '#FF6FB5' })); f.userData = { side, y: -0.75 + i * 0.25 }; G.add(f); fld.push(f); }
+  // gravity arrow (world space)
+  const arrow = new THREE.Group(); const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 12), new THREE.MeshBasicMaterial({ color: '#FFD43B' })); sh.position.y = 0.4; arrow.add(sh);
+  const hd = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 14), new THREE.MeshBasicMaterial({ color: '#FFD43B' })); hd.position.y = -0.45; hd.rotation.x = Math.PI; arrow.add(hd); arrow.position.set(3.9, 0.5, 0); scene.add(arrow);
+  // falling streaks
+  const streaks = []; for (let i = 0; i < 26; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.4 + (i % 4) * 0.5, 0.03), new THREE.MeshBasicMaterial({ color: '#8FB7FF', transparent: true, opacity: 0.5 })); s.userData = { x: -5 + ((i * 37) % 100) / 10, z: -2 - (i % 5) * 0.6, p: (i * 0.173) % 1 }; scene.add(s); streaks.push(s); }
+  const baseCol = [new THREE.Color('#4FD1E8'), new THREE.Color('#FF6FB5')];
+  const set = ({ tilt = 0, fall = 0, lid: lk = 0, board: showBoard = false, chip = true, t = 0, fallT = 0, grav = false, glow = 1, spin = 0 } = {}) => {
+    board.visible = showBoard; root.visible = chip; arrow.visible = grav; board.rotation.set(-0.5 + 0.1 * Math.sin(t), spin, 0);
+    G.rotation.z = tilt; root.position.y = fall > 0 ? Math.sin(fallT * 7) * 0.05 : 0; root.rotation.set(fall * 0.15 * Math.sin(fallT * 3), fall * 0.4 * Math.sin(fallT * 1.4), fall * 0.1 * Math.sin(fallT * 2));
+    lidM.opacity = lk; lid.visible = lk > 0.02;
+    const disp = clamp(-Math.sin(tilt) * 0.38, -0.34, 0.34) * (1 - fall) + (fall > 0 ? 0.03 * Math.sin(fallT * 5) * fall : 0);
+    mass.position.x = disp; const eL = -2.27, eR = 2.27, mL = disp - 0.65, mR = disp + 0.65;
+    for (const s of springs) { const { side, y } = s.userData; const a = side < 0 ? eL : mR, b = side < 0 ? mL : eR; s.position.set(a, y, 0); s.scale.set(b - a, 1, 1); }
+    const gapL = (mL - (-0.92)), gapR = (0.92 - mR);
+    plM[0].color.copy(baseCol[0]).multiplyScalar(0.5 + 1.2 * glow * clamp(0.3 / Math.max(0.05, gapL), 0, 2.2)); plM[1].color.copy(baseCol[1]).multiplyScalar(0.5 + 1.2 * glow * clamp(0.3 / Math.max(0.05, gapR), 0, 2.2));
+    for (const f of fld) { const { side, y } = f.userData; const g = side < 0 ? gapL : gapR; f.visible = glow > 0.05; f.scale.x = Math.max(0.02, g); f.position.set(side < 0 ? -0.92 + g / 2 : 0.92 - g / 2, y, 0.12); f.material.color.copy(baseCol[side < 0 ? 0 : 1]).multiplyScalar(0.6 + 1.5 * clamp(0.3 / Math.max(0.05, g), 0, 2.2) * glow); }
+    streaks.forEach((s) => { s.visible = fall > 0.01; const u = ((s.userData.p + fallT * 1.6) % 1); s.position.set(s.userData.x, -6 + u * 12, s.userData.z); s.material.opacity = 0.5 * fall; });
+    return { disp, gapL, gapR, root };
+  };
+  return { scene, set, root, G, board };
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
