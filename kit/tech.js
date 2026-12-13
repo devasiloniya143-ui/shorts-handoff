@@ -416,3 +416,53 @@ export function accelLab(E) {
   return { scene, set, root, G, board };
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ═════════════════════════ CHIP LAB: package + die of glowing transistor cells, one giant transistor, a hair with dots ═════════════════════════
+export function chipLab(E) {
+  const scene = new THREE.Scene(); scene.environment = E.envMap; scene.environmentIntensity = 0.35; scene.background = new THREE.Color('#080D1E');
+  const sun = new THREE.DirectionalLight('#FFFFFF', 2.4); sun.position.set(3, 5, 8); sun.castShadow = true; scene.add(sun); scene.add(new THREE.HemisphereLight('#7FA0E0', '#101428', 1.0));
+  const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  const ON = [new THREE.Color('#4FD1E8').multiplyScalar(1.5), new THREE.Color('#FFD43B').multiplyScalar(1.4)], OFF = new THREE.Color('#1F3066');
+  // bit rain
+  const rainTex = canvasTex(512, 1024, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '800 44px Inter, monospace'; g.textAlign = 'center'; for (let c = 0; c < 9; c++) for (let r = 0; r < 22; r++) { const v = rnd(c * 31 + r * 7) > 0.5; g.fillStyle = v ? 'rgba(255,212,59,0.9)' : 'rgba(79,209,232,0.8)'; g.globalAlpha = 0.25 + 0.75 * rnd(c * 13 + r * 5); g.fillText(v ? '1' : '0', 30 + c * 56, 40 + r * 46); } }, [1, 1]);
+  rainTex.wrapT = THREE.RepeatWrapping;
+  const rainM = new THREE.MeshBasicMaterial({ map: rainTex, transparent: true, depthWrite: false, opacity: 0 }); const rain = [];
+  for (let i = 0; i < 3; i++) { const p = new THREE.Mesh(new THREE.PlaneGeometry(14, 28), rainM); p.position.set((i - 1) * 7, 0, -4 - i * 0.5); scene.add(p); rain.push(p); }
+  // chip package
+  const chip = new THREE.Group(); scene.add(chip);
+  const pkg = shadowed(new THREE.Mesh(new THREE.BoxGeometry(6, 6, 0.26), std('#20263A', 0.45, { metalness: 0.3 }))); chip.add(pkg);
+  const pinM = new THREE.MeshStandardMaterial({ color: '#D8B04A', roughness: 0.3, metalness: 0.9 });
+  const pins = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.16, 0.05), pinM, 4 * 24); let pi = 0, m4 = new THREE.Matrix4();
+  for (let s = 0; s < 4; s++) for (let k = 0; k < 24; k++) { const u = -2.75 + k * 0.239, e = 2.82; const x = s < 2 ? u : (s === 2 ? -e : e), y = s < 2 ? (s === 0 ? -e : e) : u; m4.makeTranslation(x, y, 0.15); pins.setMatrixAt(pi++, m4); }
+  chip.add(pins);
+  const die = shadowed(new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.8, 0.14), new THREE.MeshStandardMaterial({ color: '#0E1630', roughness: 0.35, metalness: 0.5 }))); die.position.z = 0.2; chip.add(die);
+  const N = 36, cells = new THREE.InstancedMesh(new THREE.BoxGeometry(0.075, 0.075, 0.05), new THREE.MeshBasicMaterial({ toneMapped: false }), N * N);
+  const cm = new THREE.Matrix4(); for (let i = 0; i < N * N; i++) { cm.makeTranslation(-1.75 + (i % N) * 0.1, -1.75 + Math.floor(i / N) * 0.1, 0.3); cells.setMatrixAt(i, cm); cells.setColorAt(i, OFF); } chip.add(cells);
+  // one giant transistor
+  const TR = new THREE.Group(); scene.add(TR);
+  const mkb = (w, h, d, c, x, y, z = 0, extra = {}) => { const m = shadowed(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), std(c, 0.4, { metalness: 0.3, ...extra }))); m.position.set(x, y, z); TR.add(m); return m; };
+  mkb(5.6, 0.5, 2.8, '#2A3558', 0, -0.62); mkb(1.3, 0.7, 2.4, '#E08A3C', -2.1, -0.05); mkb(1.3, 0.7, 2.4, '#E08A3C', 2.1, -0.05);
+  const chanM = new THREE.MeshBasicMaterial({ color: '#223055', toneMapped: false }); const chan = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.1, 2.2), chanM); chan.position.set(0, -0.3, 0); TR.add(chan);
+  const gateM = new THREE.MeshStandardMaterial({ color: '#6B6540', roughness: 0.35, metalness: 0.5, emissive: '#FFB020', emissiveIntensity: 0 }); const gate = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.34, 2.6), gateM)); gate.position.set(0, 0.4, 0); TR.add(gate);
+  const ox = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 2.4), new THREE.MeshPhysicalMaterial({ color: '#BFD0FF', transparent: true, opacity: 0.55, roughness: 0.1 })); ox.position.set(0, 0.12, 0); TR.add(ox);
+  const wire = (x, c) => { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.4, 10), new THREE.MeshBasicMaterial({ color: c })); w.position.set(x, 1.1, 0); TR.add(w); return w; };
+  wire(0, '#FFD43B'); wire(-2.1, '#E08A3C'); wire(2.1, '#E08A3C');
+  const els = []; for (let i = 0; i < 12; i++) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color('#7FE9FF').multiplyScalar(1.6), toneMapped: false })); e.userData = { p: i / 12, z: -0.8 + (i % 4) * 0.5 }; TR.add(e); els.push(e); }
+  // hair end-on with dots
+  const HR = new THREE.Group(); scene.add(HR);
+  const hair = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.4, 64), new THREE.MeshStandardMaterial({ color: '#4A2E1E', roughness: 0.4, metalness: 0.1 }))); hair.rotation.x = Math.PI / 2; HR.add(hair);
+  const hpts = []; const HN = 70; for (let a = 0; a < HN; a++) for (let b = 0; b < HN; b++) { const x = (a - HN / 2 + 0.5) * 0.085, y = (b - HN / 2 + 0.5) * 0.085; if (Math.hypot(x, y) < 2.9) hpts.push([x, y]); }
+  const hd = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, 0.045, 0.03), new THREE.MeshBasicMaterial({ toneMapped: false }), hpts.length);
+  hpts.forEach(([x, y], i) => { cm.makeTranslation(x, y, 0.22); hd.setMatrixAt(i, cm); hd.setColorAt(i, OFF); }); HR.add(hd);
+  const flipColors = (mesh, count, t, rate, lit, off = 0) => { for (let i = 0; i < count; i++) { const h = rnd(i + off), on = rate > 0 ? Math.sin(t * rate * (0.5 + h * 1.6) + h * 80) > 0.9 - lit : h < lit * 0.7; mesh.setColorAt(i, on ? ON[h > 0.85 ? 1 : 0] : OFF); } mesh.instanceColor.needsUpdate = true; };
+  /** set({ show: 'chip'|'tr'|'hair', t, rate (flip speed, 0 = static), lit (0..1), on (transistor), spin, tilt, rain (0..1) }) */
+  const set = ({ show = 'chip', t = 0, rate = 0, lit = 0.5, on = 0, spin = 0, tilt = -0.45, rain: rk = 0, cellsOn = true } = {}) => {
+    chip.visible = show === 'chip'; TR.visible = show === 'tr'; HR.visible = show === 'hair';
+    rainM.opacity = 0.55 * rk; rain.forEach((p, i) => { p.visible = rk > 0.01; }); rainTex.offset.y = -t * 0.12;
+    cells.visible = cellsOn;
+    if (show === 'chip') { chip.rotation.set(tilt, spin, 0); if (cellsOn) flipColors(cells, N * N, t, rate, lit); }
+    if (show === 'tr') { TR.rotation.set(0.42, -0.55 + spin, 0); gateM.emissiveIntensity = 0.7 * on; gateM.color.set(on > 0.5 ? '#FFD43B' : '#6B6540'); chanM.color.copy(on > 0.5 ? new THREE.Color('#4FD1E8').multiplyScalar(1.6) : new THREE.Color('#223055')); els.forEach((e) => { e.visible = on > 0.5; e.position.set(-2.6 + ((e.userData.p + t * 0.7) % 1) * 5.2, -0.2, e.userData.z); }); }
+    if (show === 'hair') { HR.rotation.set(tilt * 0.4, spin, 0); flipColors(hd, hpts.length, t, rate, lit, 500); }
+  };
+  return { scene, set, chip, TR, HR };
+}
