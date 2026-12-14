@@ -466,3 +466,60 @@ export function chipLab(E) {
   };
   return { scene, set, chip, TR, HR };
 }
+
+// ═════════════════════════ NFC LAB (tap to pay) ═════════════════════════
+/** payment terminal + phone + radio-field rings, a big glowing coil, a battery-less card.
+ *  set({ show: 'pair'|'coil'|'card', t, gap (phone height above reader), field (0..1), spin, tilt, done, led }) */
+export function nfcLab(E) {
+  const scene = new THREE.Scene(); scene.environment = E.envMap; scene.environmentIntensity = 0.35; scene.background = new THREE.Color('#080D1E');
+  const sun = new THREE.DirectionalLight('#FFFFFF', 2.4); sun.position.set(3, 6, 8); sun.castShadow = true; scene.add(sun); scene.add(new THREE.HemisphereLight('#7FA0E0', '#101428', 1.0));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshStandardMaterial({ color: '#0F1630', roughness: 0.6 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.62; floor.receiveShadow = true; scene.add(floor);
+  const PAIR = new THREE.Group(); scene.add(PAIR);
+  // terminal
+  const term = new THREE.Group(); PAIR.add(term);
+  const body = shadowed(new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.2, 3.6), std('#2B3350', 0.4, { metalness: 0.3 }))); term.add(body);
+  const topTex = canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#10182E'; g.fillRect(0, 0, w, h); g.strokeStyle = '#4FD1E8'; g.lineCap = 'round'; g.lineWidth = 22; for (let i = 0; i < 4; i++) { g.globalAlpha = 1 - i * 0.18; g.beginPath(); g.arc(150, 256, 70 + i * 62, -0.62, 0.62); g.stroke(); } g.globalAlpha = 1; g.fillStyle = '#4FD1E8'; g.beginPath(); g.arc(150, 256, 22, 0, 7); g.fill(); });
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 3.0), new THREE.MeshBasicMaterial({ map: topTex, toneMapped: false })); top.rotation.x = -Math.PI / 2; top.position.y = 0.605; term.add(top);
+  const scrTex = canvasTex(512, 256, (g, w, h) => { g.fillStyle = '#0A2A1E'; g.fillRect(0, 0, w, h); g.fillStyle = '#7CF29A'; g.font = '800 70px Inter, sans-serif'; g.textAlign = 'center'; g.fillText('PAY 5.00', w / 2, 110); g.font = '700 44px Inter, sans-serif'; g.fillText('TAP HERE', w / 2, 190); });
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.0), new THREE.MeshBasicMaterial({ map: scrTex, toneMapped: false })); scr.position.set(0, 0.1, 1.81); term.add(scr);
+  // phone
+  const ph = makePhone(); const phoneG = new THREE.Group(); phoneG.add(ph.group); ph.group.scale.setScalar(28); PAIR.add(phoneG);
+  const drawWallet = (done) => ph.draw((g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#17234A'); gr.addColorStop(1, '#0B1230'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#FFFFFF'; g.font = '800 50px Inter, sans-serif'; g.textAlign = 'center'; g.fillText('Wallet', w / 2, 110);
+    g.fillStyle = done ? '#7CF29A' : '#4FD1E8'; g.beginPath(); g.roundRect(40, 190, w - 80, 250, 26); g.fill(); g.fillStyle = '#0B1230'; g.font = '800 40px Inter, sans-serif'; g.fillText(done ? 'PAID' : 'Ready', w / 2, 340); g.font = '700 70px Inter, sans-serif'; g.fillText(done ? '✓' : '))))', w / 2, 420);
+    g.fillStyle = '#9FB3E8'; g.font = '700 34px Inter, sans-serif'; g.fillText(done ? 'Done' : 'Hold near reader', w / 2, 560); });
+  let lastDone = null;
+  // field rings
+  const ringM = [], rings = []; for (let i = 0; i < 5; i++) { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color('#4FD1E8').multiplyScalar(1.5), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }); const r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 8, 72), m); r.rotation.x = Math.PI / 2; PAIR.add(r); rings.push(r); ringM.push(m); }
+  // big coil (on the phone back)
+  const COIL = new THREE.Group(); scene.add(COIL);
+  const pts = []; for (let a = 0; a < 4.2 * Math.PI * 2; a += 0.12) { const rr = 0.5 + a / (4.2 * Math.PI * 2) * 1.35; pts.push(new THREE.Vector3(Math.cos(a) * rr, Math.sin(a) * rr, 0)); }
+  const coilM = new THREE.MeshBasicMaterial({ color: new THREE.Color('#FFD43B').multiplyScalar(1.3), toneMapped: false });
+  const coil = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 260, 0.045, 8), coilM); COIL.add(coil);
+  const cphone = makePhone(); cphone.group.scale.setScalar(55); cphone.group.rotation.y = Math.PI; cphone.group.position.z = -0.45; COIL.add(cphone.group); cphone.draw((g, w, h) => { g.fillStyle = '#0E1530'; g.fillRect(0, 0, w, h); });
+  const cr = []; for (let i = 0; i < 4; i++) { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color('#4FD1E8').multiplyScalar(1.5), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }); const r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 72), m); r.position.z = 0.4; COIL.add(r); cr.push(r); }
+  const sparks = []; for (let i = 0; i < 16; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color('#FFF2A0').multiplyScalar(1.8), toneMapped: false })); s.userData = { p: i / 16 }; COIL.add(s); sparks.push(s); }
+  // card (no battery)
+  const CARD = new THREE.Group(); scene.add(CARD);
+  const cardTex = canvasTex(512, 320, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#2E4BA8'); gr.addColorStop(1, '#16224F'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#FFFFFF'; g.font = '800 54px Inter, sans-serif'; g.fillText('METRO CARD', 34, 90); g.strokeStyle = 'rgba(255,212,59,0.9)'; g.lineWidth = 6; for (let i = 0; i < 6; i++) g.strokeRect(34 + i * 14, 140 + i * 11, 440 - i * 28, 150 - i * 22); });
+  const card = shadowed(new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.07, 2.15), [std('#1B2A66'), std('#1B2A66'), new THREE.MeshBasicMaterial({ map: cardTex, toneMapped: false }), std('#1B2A66'), std('#1B2A66'), std('#1B2A66')])); CARD.add(card);
+  const ledM = new THREE.MeshBasicMaterial({ color: '#2A3A2E', toneMapped: false }); const led = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), ledM); led.position.set(1.2, 0.15, -0.6); CARD.add(led);
+  const cardTerm = term.clone(); cardTerm.position.y = -0.3; CARD.add(cardTerm); cardTerm.position.set(0, -1.4, 0); card.position.y = 0.9; led.position.y = 1.05;
+  /** set({ show, t, gap, field, spin, tilt, done, led }) */
+  const set = ({ show = 'pair', t = 0, gap = 2.2, field = 0, spin = 0, tilt = 0.5, done = false, led = 0 } = {}) => {
+    PAIR.visible = show === 'pair'; COIL.visible = show === 'coil'; CARD.visible = show === 'card'; floor.visible = show !== 'coil';
+    if (show === 'pair') {
+      PAIR.rotation.set(tilt * 0.3, spin, 0); phoneG.position.set(0, 0.62 + gap + 0.13, 0); phoneG.rotation.set(-Math.PI / 2, 0, 0);
+      if (lastDone !== done) { drawWallet(done); lastDone = done; }
+      rings.forEach((r, i) => { const p = ((t * 0.7 + i / 5) % 1), rad = 1.0 + 0.9 * p; r.position.set(0, 0.7 + p * gap, 0); r.scale.set(rad * 1.2, rad * 0.9, 1); r.scale.z = 1; ringM[i].opacity = field * (1 - p) * Math.min(1, p * 6) * 0.9; r.visible = field > 0.01; });
+    }
+    if (show === 'coil') {
+      COIL.rotation.set(tilt * 0.2, spin, 0); coilM.color.copy(new THREE.Color('#FFD43B').multiplyScalar(0.5 + 1.2 * field));
+      cr.forEach((r, i) => { const p = ((t * 0.6 + i / 4) % 1); const rad = 4.5 - p * 3.2; r.scale.set(rad, rad, 1); r.position.z = 0.3 + (1 - p) * 0.2; r.material.opacity = field * Math.sin(p * Math.PI) * 0.8; });
+      sparks.forEach((s) => { const u = (s.userData.p + t * 0.35) % 1, a = (1 - u) * 4.2 * Math.PI * 2, rr = 0.5 + (1 - u) * 1.35; s.position.set(Math.cos(a) * rr, Math.sin(a) * rr, 0.05); s.visible = field > 0.2; s.scale.setScalar(0.6 + 0.8 * (1 - u)); });
+    }
+    if (show === 'card') {
+      CARD.rotation.set(tilt * 0.3, spin, 0); card.position.y = 0.95 + 0.25 * Math.sin(t * 2.2) * (1 - led * 0.5); ledM.color.copy(led > 0.5 ? new THREE.Color('#7CF29A').multiplyScalar(1.8) : new THREE.Color('#2A3A2E'));
+    }
+  };
+  return { scene, set };
+}
